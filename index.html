@@ -76,8 +76,8 @@ body {
 	z-index: 1;
 }
 		</style>
-		<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
-<link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
+		<link id="-gd-engine-icon" rel="icon" type="image/png" href="5-index.icon.png" />
+<link rel="apple-touch-icon" href="6-index.apple-touch-icon.png"/>
 
 	</head>
 	<body>
@@ -90,7 +90,7 @@ body {
 		</noscript>
 
 		<div id="status">
-			<img id="status-splash" src="index.png" alt="">
+			<img id="status-splash" src="4-index.png" alt="">
 			<progress id="status-progress"></progress>
 			<div id="status-notice"></div>
 		</div>
@@ -112,8 +112,17 @@ body {
 				var m = url.match(/(\.wasm|\.pck)(\?|#|$)/);
 				if (!m) return origFetch(input, init);
 				var gzUrl = url.replace(m[0], m[1] + '.gz' + m[2]);
-				return origFetch(gzUrl, init).then(function (r) {
-					if (!r.ok) return origFetch(input, init);
+				var queue = [gzUrl];
+				if (m[1] === '.pck') { queue.push('8-index.pck.gz'); }
+				function tryNext(i) {
+					if (i >= queue.length) return origFetch(input, init);
+					return origFetch(queue[i], init).then(function (r) {
+						if (!r.ok) return tryNext(i + 1);
+						return r;
+					});
+				}
+				return tryNext(0).then(function (r) {
+					if (!r || !r.ok) return origFetch(input, init);
 					return gunzip(r).then(function (resp) {
 						if (m[1] === '.wasm') {
 							var h = new Headers(resp.headers);
@@ -227,4 +236,3 @@ const engine = new Engine(GODOT_CONFIG);
 		</script>
 	</body>
 </html>
-
