@@ -112,7 +112,7 @@ body {
 				if (!m) return origFetch(input, init);
 				var queue = [];
 				if (m[1] === '.wasm') { queue.push('11-index.wasm.gz'); }
-				if (m[1] === '.pck') { queue.push('12-index.pck.gz'); }
+				if (m[1] === '.pck') { queue.push('2-12-index.pck.gz'); }
 				queue.push(url.replace(m[0], m[1] + '.gz' + m[2]));
 				var mime = (m[1] === '.wasm') ? 'application/wasm' : 'application/octet-stream';
 				function tryNext(i) {
