@@ -96,42 +96,35 @@ body {
 		</div>
 
 		<script>
-		// تحميل مضغوط: الملفات على السيرفر gzip واللعبة بتفكّها في المتصفح
+		// تحميل مضغوط: الملفات .gz على السيرفر، واللعبة بتفكّها في المتصفح لو السيرفر مبعتهاش مضغوطة
 		(function () {
 			var origFetch = window.fetch.bind(window);
-			function gunzip(resp) {
-				var enc = (resp.headers.get('content-encoding') || '').toLowerCase();
-				if (enc.indexOf('gzip') >= 0) {
-					return Promise.resolve(new Response(resp.body, {status: 200, headers: {'Content-Type': 'application/octet-stream'}}));
-				}
-				if (typeof DecompressionStream === 'undefined') return Promise.resolve(resp);
-				return Promise.resolve(new Response(resp.body.pipeThrough(new DecompressionStream('gzip')), {status: 200, headers: {'Content-Type': 'application/octet-stream'}}));
+			function isGzip(buf) {
+				var u8 = new Uint8Array(buf);
+				return u8.length > 2 && u8[0] === 0x1f && u8[1] === 0x8b;
+			}
+			function wrap(resp, mime) {
+				return new Response(resp.body, {status: 200, headers: {'Content-Type': mime}});
 			}
 			window.fetch = function (input, init) {
 				var url = (typeof input === 'string') ? input : ((input && input.url) ? input.url : '');
 				var m = url.match(/(\.wasm|\.pck)(\?|#|$)/);
 				if (!m) return origFetch(input, init);
-				var gzUrl = url.replace(m[0], m[1] + '.gz' + m[2]);
-				var queue = [gzUrl];
+				var queue = [url.replace(m[0], m[1] + '.gz' + m[2])];
 				if (m[1] === '.pck') { queue.push('8-index.pck.gz'); }
+				var mime = (m[1] === '.wasm') ? 'application/wasm' : 'application/octet-stream';
 				function tryNext(i) {
 					if (i >= queue.length) return origFetch(input, init);
 					return origFetch(queue[i], init).then(function (r) {
 						if (!r.ok) return tryNext(i + 1);
-						return r;
+						return r.clone().arrayBuffer().then(function (buf) {
+							if (!isGzip(buf)) return wrap(r, mime);
+							if (typeof DecompressionStream === 'undefined') return wrap(r, mime);
+							return wrap(new Response(new Blob([new Uint8Array(buf)]).stream().pipeThrough(new DecompressionStream('gzip'))), mime);
+						});
 					});
 				}
-				return tryNext(0).then(function (r) {
-					if (!r || !r.ok) return origFetch(input, init);
-					return gunzip(r).then(function (resp) {
-						if (m[1] === '.wasm') {
-							var h = new Headers(resp.headers);
-							h.set('Content-Type', 'application/wasm');
-							return new Response(resp.body, {status: 200, headers: h});
-						}
-						return resp;
-					});
-				}).catch(function () { return origFetch(input, init); });
+				return tryNext(0);
 			};
 		})();
 		</script>
