@@ -110,14 +110,17 @@ body {
 				var url = (typeof input === 'string') ? input : ((input && input.url) ? input.url : '');
 				var m = url.match(/(\.wasm|\.pck)(\?|#|$)/);
 				if (!m) return origFetch(input, init);
-				var queue = [url.replace(m[0], m[1] + '.gz' + m[2])];
-				if (m[1] === '.pck') { queue.push('8-index.pck.gz'); }
+				var queue = [];
+				if (m[1] === '.wasm') { queue.push('11-index.wasm.gz'); }
+				if (m[1] === '.pck') { queue.push('12-index.pck.gz'); }
+				queue.push(url.replace(m[0], m[1] + '.gz' + m[2]));
 				var mime = (m[1] === '.wasm') ? 'application/wasm' : 'application/octet-stream';
 				function tryNext(i) {
 					if (i >= queue.length) return origFetch(input, init);
 					return origFetch(queue[i], init).then(function (r) {
 						if (!r.ok) return tryNext(i + 1);
 						return r.clone().arrayBuffer().then(function (buf) {
+							if (buf.byteLength < 1024) return tryNext(i + 1);
 							if (!isGzip(buf)) return wrap(r, mime);
 							if (typeof DecompressionStream === 'undefined') return wrap(r, mime);
 							return wrap(new Response(new Blob([new Uint8Array(buf)]).stream().pipeThrough(new DecompressionStream('gzip'))), mime);
