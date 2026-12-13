@@ -114,6 +114,7 @@ body {
 				if (m[1] === '.wasm') { queue.push('11-index.wasm.gz'); }
 				if (m[1] === '.pck') { for (var ci = 9; ci >= 1; ci--) { queue.push(ci + '-12-index.pck.gz'); } }
 				queue.push(url.replace(m[0], m[1] + '.gz' + m[2]));
+				var parts = (m[1] === '.pck') ? ['6-nb0', '9-nb1', '10-nb2'] : null;
 				var mime = (m[1] === '.wasm') ? 'application/wasm' : 'application/octet-stream';
 				function tryNext(i) {
 					if (i >= queue.length) return origFetch(input, init);
@@ -126,6 +127,18 @@ body {
 							return wrap(new Response(new Blob([new Uint8Array(buf)]).stream().pipeThrough(new DecompressionStream('gzip'))), mime);
 						});
 					});
+				}
+				if (parts) {
+					var base = url.replace(/[^\/]*$/, '');
+					return Promise.all(parts.map(function (p) { return origFetch(base + p, init).then(function (r) { if (!r.ok) throw 0; return r.arrayBuffer(); }); })).then(function (bufs) {
+						var total = 0; bufs.forEach(function (b) { total += b.byteLength; });
+						var all = new Uint8Array(total), off = 0;
+						bufs.forEach(function (b) { all.set(new Uint8Array(b), off); off += b.byteLength; });
+						if (all.length < 1024) throw 0;
+						var pm = 'application/octet-stream';
+						if (typeof DecompressionStream === 'undefined') return new Response(all, {status: 200, headers: {'Content-Type': pm}});
+						return new Response(new Blob([all]).stream().pipeThrough(new DecompressionStream('gzip')), {status: 200, headers: {'Content-Type': pm}});
+					}).catch(function () { return tryNext(0); });
 				}
 				return tryNext(0);
 			};
